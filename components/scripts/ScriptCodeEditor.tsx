@@ -150,6 +150,13 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
   sqlCompletionRef.current = sqlCompletion;
   const handlePasteRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const readClipboardTextRef = useRef<() => Promise<string | null>>(() => Promise.resolve(null));
+  // `@monaco-editor/react` re-subscribes its change listener when this prop
+  // changes identity; parent re-renders on every keystroke, so keep it stable.
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const handleEditorChange = useCallback((next: string | undefined) => {
+    onChangeRef.current(next ?? '');
+  }, []);
 
   useImperativeHandle(forwardedRef, () => ({
     focus: () => editorRef.current?.focus(),
@@ -343,7 +350,7 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
         language={language}
         value={value}
         path={modelPath}
-        onChange={(next) => onChange(next ?? '')}
+        onChange={handleEditorChange}
         onMount={handleMount}
         theme={themeName}
         loading={(
