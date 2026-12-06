@@ -28,11 +28,11 @@ const OFFICIAL_MONITOR_PLUGIN: PluginVaultNavId = 'plugin-vault:com.binaricat.ne
 const OFFICIAL_DB_PLUGIN_ID = 'com.binaricat.netcatty-database';
 const OFFICIAL_MONITOR_PLUGIN_ID = 'com.binaricat.netcatty-monitor';
 
-test('createDefaultVaultNavConfig includes all built-in items without built-in monitor and appends deduplicated plugins', () => {
+test('createDefaultVaultNavConfig includes all built-in items including the fork monitor section and appends deduplicated plugins', () => {
   const config = createDefaultVaultNavConfig([DB_PLUGIN, MONITOR_PLUGIN, DB_PLUGIN]);
   assert.deepEqual(config.order, [...DEFAULT_BUILTIN_VAULT_NAV_ORDER, DB_PLUGIN, MONITOR_PLUGIN]);
   assert.deepEqual(config.hidden, []);
-  assert.equal((config.order as string[]).includes('monitor'), false);
+  assert.equal((config.order as string[]).includes('monitor'), true);
 });
 
 test('normalizeVaultNavConfig handles null, corrupted, duplicate, legacy monitor, and invalid entries', () => {
@@ -50,6 +50,7 @@ test('normalizeVaultNavConfig handles null, corrupted, duplicate, legacy monitor
 
   assert.deepEqual(normalized.order, [
     'logs',
+    'monitor',
     'hosts',
     DB_PLUGIN,
     'keys',
@@ -58,10 +59,13 @@ test('normalizeVaultNavConfig handles null, corrupted, duplicate, legacy monitor
     'snippets',
     'notes',
     'knownhosts',
+    'authenticators',
+    'databases',
+    'curl',
     MONITOR_PLUGIN,
   ]);
-  // 'hosts' is locked and must never be hidden.
-  assert.deepEqual(normalized.hidden, ['logs']);
+  // 'hosts' is locked and must never be hidden; 'monitor' is a real built-in now.
+  assert.deepEqual(normalized.hidden, ['logs', 'monitor']);
 });
 
 test('cold start keeps saved plugin preferences while loading, and prunes uninstalled plugins once loaded', () => {
@@ -106,6 +110,10 @@ test('newly installed plugin appears automatically even when a custom order is s
     'snippets',
     'knownhosts',
     'logs',
+    'monitor',
+    'authenticators',
+    'databases',
+    'curl',
     MONITOR_PLUGIN,
   ]);
   assert.equal(reconciled.hidden.includes(MONITOR_PLUGIN), false);

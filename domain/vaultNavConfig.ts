@@ -55,17 +55,17 @@ export const PLUGIN_VAULT_NAV_PREFIX = 'plugin-vault:' as const;
 
 export const DEFAULT_BUILTIN_VAULT_NAV_ORDER: readonly BuiltinVaultNavId[] = [
   'hosts',
-  'monitor',
   'keys',
   'proxies',
-  'authenticators',
-  'databases',
-  'curl',
   'port',
   'snippets',
   'notes',
   'knownhosts',
   'logs',
+  'monitor',
+  'authenticators',
+  'databases',
+  'curl',
 ] as const;
 
 /** Sections that cannot be hidden so the user can never lock themselves out. */
