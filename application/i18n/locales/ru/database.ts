@@ -226,6 +226,7 @@ export const ruDatabaseMessages: Messages = {
   'databases.workbench.resultSet': 'Результат {index}',
   'databases.workbench.resultSetHint': 'Запрос {index}, строка {line}',
   'databases.workbench.resultSetFailed': 'Ошибка',
+  'databases.workbench.statementFailed': 'Ошибка в запросе {index}/{total} (строка {line}): {sql}\n{error}',
   'databases.workbench.resultSets': 'Результаты запросов',
   'databases.workbench.noTab': 'Нет открытых вкладок запросов.',
   'databases.workbench.statementOk': 'Оператор выполнен: {command}',

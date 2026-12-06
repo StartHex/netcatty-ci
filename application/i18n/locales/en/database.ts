@@ -226,6 +226,7 @@ export const enDatabaseMessages: Messages = {
   'databases.workbench.resultSet': 'Result {index}',
   'databases.workbench.resultSetHint': 'Statement {index}, starting on line {line}',
   'databases.workbench.resultSetFailed': 'Failed',
+  'databases.workbench.statementFailed': 'Statement {index}/{total} failed (line {line}): {sql}\n{error}',
   'databases.workbench.resultSets': 'Statement results',
   'databases.workbench.noTab': 'No query tab is open.',
   'databases.workbench.statementOk': 'Statement completed: {command}',

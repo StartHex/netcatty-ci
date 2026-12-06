@@ -54,9 +54,9 @@ export interface ScriptCodeEditorHandle {
   getCursorLineText: () => string;
   /**
    * Highlight a 1-based, inclusive line range (the statement being executed).
-   * Pass null to clear the highlight.
+   * Pass null to clear the highlight. `variant` picks the running or failed style.
    */
-  highlightLines: (fromLine: number | null, toLine?: number) => void;
+  highlightLines: (fromLine: number | null, toLine?: number, variant?: 'running' | 'failed') => void;
 }
 
 export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptCodeEditorProps>(({
@@ -111,21 +111,22 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
       if (!model || !line) return '';
       return model.getLineContent(line);
     },
-    highlightLines: (fromLine: number | null, toLine?: number) => {
+    highlightLines: (fromLine: number | null, toLine?: number, variant: 'running' | 'failed' = 'running') => {
       const editor = editorRef.current;
       if (!editor) return;
       if (fromLine === null) {
         decorationIdsRef.current = editor.deltaDecorations(decorationIdsRef.current, []);
         return;
       }
+      const failed = variant === 'failed';
       const last = Math.max(fromLine, toLine ?? fromLine);
       decorationIdsRef.current = editor.deltaDecorations(decorationIdsRef.current, [
         {
           range: { startLineNumber: fromLine, startColumn: 1, endLineNumber: last, endColumn: 1 },
           options: {
             isWholeLine: true,
-            className: 'sql-running-line',
-            linesDecorationsClassName: 'sql-running-line-gutter',
+            className: failed ? 'sql-failed-line' : 'sql-running-line',
+            linesDecorationsClassName: failed ? 'sql-failed-line-gutter' : 'sql-running-line-gutter',
           },
         },
       ]);

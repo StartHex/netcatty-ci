@@ -226,6 +226,7 @@ export const zhCNDatabaseMessages: Messages = {
   'databases.workbench.resultSet': '结果 {index}',
   'databases.workbench.resultSetHint': '第 {index} 条语句，起始于第 {line} 行',
   'databases.workbench.resultSetFailed': '执行失败',
+  'databases.workbench.statementFailed': '第 {index}/{total} 条语句执行失败（第 {line} 行）：{sql}\n{error}',
   'databases.workbench.resultSets': '语句结果',
   'databases.workbench.noTab': '当前没有打开的查询标签。',
   'databases.workbench.statementOk': '语句已完成：{command}',

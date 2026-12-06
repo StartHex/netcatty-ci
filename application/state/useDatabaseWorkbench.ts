@@ -54,6 +54,12 @@ const FULL_RESULT_ROWS = 10000;
 export const DEFAULT_QUERY_TIMEOUT_SEC = 30;
 export const MAX_QUERY_TIMEOUT_SEC = 2 * 60 * 60;
 
+/** One-line, length-capped SQL for error banners (the editor keeps the original). */
+function summarizeSqlForError(sql: string, maxLength = 200): string {
+  const flat = sql.replace(/\s+/g, ' ').trim();
+  return flat.length <= maxLength ? flat : `${flat.slice(0, maxLength)}…`;
+}
+
 export type DatabaseTabStatus = 'idle' | 'connecting' | 'ready' | 'error';
 
 export interface DatabaseTab {
@@ -88,6 +94,8 @@ export interface DatabaseTab {
   offline?: boolean;
   /** Multi-statement runs expose which statement is on the wire right now. */
   executingStatement?: { index: number; total: number; startLine: number; endLine: number } | null;
+  /** Statement that failed last, kept after the run so the editor can mark its lines. */
+  failedStatement?: { index: number; total: number; startLine: number; endLine: number } | null;
   /**
    * Set when the last run covered more than one statement: one entry per
    * statement, in execution order. `result`, `error` and `durationMs` above
@@ -716,6 +724,14 @@ export function useDatabaseWorkbench(
         result: active.result,
         error: active.error,
         errorDetail: active.errorDetail,
+        failedStatement: active.error
+          ? {
+              index: active.index,
+              total: resultSets.length,
+              startLine: active.startLine,
+              endLine: active.startLine + (active.sql.match(/\n/g)?.length ?? 0),
+            }
+          : null,
         durationMs: active.durationMs,
         status: active.error ? 'error' : 'ready',
         connected: true,
@@ -796,6 +812,7 @@ export function useDatabaseWorkbench(
         resultSets: undefined,
         activeResultIndex: undefined,
         executingStatement: null,
+        failedStatement: null,
       });
       const runEncoding = options?.clientEncoding
         ?? tabsRef.current.find((entry) => entry.id === tabId)?.clientEncoding;
@@ -855,6 +872,12 @@ export function useDatabaseWorkbench(
               running: false,
               runStartedAt: undefined,
               executingStatement: null,
+              failedStatement: {
+                index: 1,
+                total: 1,
+                startLine: statement.startLine,
+                endLine: statement.startLine + (statement.sql.match(/\n/g)?.length ?? 0),
+              },
               error: describeError(bridgeError),
               errorDetail: bridgeError,
               ...transactionPatch(response),
@@ -870,6 +893,7 @@ export function useDatabaseWorkbench(
         // about than a cascade of follow-up errors.
         const resultSets: DatabaseResultSet[] = [];
         let stopReason: string | undefined;
+        let failedStatement: DatabaseTab['failedStatement'] = null;
         let transactionState: { transactionOpen?: boolean } = {};
         for (const statement of statements) {
           // Cancel / close stop the script between statements, not just the current one.
@@ -897,21 +921,40 @@ export function useDatabaseWorkbench(
             continue;
           }
           const bridgeError = response.ok === false ? response.error : undefined;
+          const failedIndex = resultSets.length + 1;
+          const statementEndLine = statement.startLine + (statement.sql.match(/\n/g)?.length ?? 0);
+          const failureMessage = tRef.current('databases.workbench.statementFailed', {
+            index: String(failedIndex),
+            total: String(statements.length),
+            line: String(statement.startLine),
+            sql: summarizeSqlForError(statement.sql),
+            error: describeError(bridgeError),
+          });
           resultSets.push({
             sql: statement.sql,
-            index: resultSets.length + 1,
+            index: failedIndex,
             startLine: statement.startLine,
-            error: describeError(bridgeError),
+            error: failureMessage,
             errorDetail: bridgeError,
             durationMs: Date.now() - statementStartedAt,
           });
-          stopReason = describeError(bridgeError);
+          failedStatement = {
+            index: failedIndex,
+            total: statements.length,
+            startLine: statement.startLine,
+            endLine: statementEndLine,
+          };
+          stopReason = failureMessage;
           break;
         }
         patchTab(tabId, { running: false, runStartedAt: undefined, executingStatement: null, ...transactionState });
         showResultSet(tabId, resultSets, 0);
         if (stopReason) {
-          patchTab(tabId, { error: stopReason, errorDetail: resultSets[resultSets.length - 1]?.errorDetail });
+          patchTab(tabId, {
+            error: stopReason,
+            errorDetail: resultSets[resultSets.length - 1]?.errorDetail,
+            failedStatement,
+          });
         }
       } catch (error) {
         if (!isCurrentRun(tabId, token)) return;

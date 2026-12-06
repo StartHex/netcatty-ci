@@ -26,6 +26,7 @@ const PLACEHOLDER_KEYS: Record<string, string[]> = {
   "databases.workbench.elapsed": ["{ms}"],
   "databases.workbench.resultSet": ["{index}"],
   "databases.workbench.resultSetHint": ["{index}", "{line}"],
+  "databases.workbench.statementFailed": ["{index}", "{total}", "{line}", "{sql}", "{error}"],
   "databases.workbench.statementOk": ["{command}"],
   "databases.workbench.statementSuccess": ["{command}"],
   "databases.workbench.rowsAffected": ["{count}"],

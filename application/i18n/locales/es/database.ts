@@ -226,6 +226,7 @@ export const esDatabaseMessages: Messages = {
   'databases.workbench.resultSet': 'Resultado {index}',
   'databases.workbench.resultSetHint': 'Consulta {index}, desde la línea {line}',
   'databases.workbench.resultSetFailed': 'Error',
+  'databases.workbench.statementFailed': 'La sentencia {index}/{total} falló (línea {line}): {sql}\n{error}',
   'databases.workbench.resultSets': 'Resultados de las consultas',
   'databases.workbench.noTab': 'No hay ninguna pestaña de consulta abierta.',
   'databases.workbench.statementOk': 'Sentencia completada: {command}',
