@@ -6,8 +6,12 @@
 
 export type BuiltinVaultNavId =
   | 'hosts'
+  | 'monitor'
   | 'keys'
   | 'proxies'
+  | 'authenticators'
+  | 'databases'
+  | 'curl'
   | 'port'
   | 'snippets'
   | 'notes'
@@ -51,8 +55,12 @@ export const PLUGIN_VAULT_NAV_PREFIX = 'plugin-vault:' as const;
 
 export const DEFAULT_BUILTIN_VAULT_NAV_ORDER: readonly BuiltinVaultNavId[] = [
   'hosts',
+  'monitor',
   'keys',
   'proxies',
+  'authenticators',
+  'databases',
+  'curl',
   'port',
   'snippets',
   'notes',
