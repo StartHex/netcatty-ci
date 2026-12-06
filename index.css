@@ -2210,6 +2210,14 @@ html[data-theme-transition] *::after {
 .sql-running-line-gutter {
   box-shadow: inset 2px 0 0 0 hsl(var(--primary));
 }
+/* Statement that failed: stays marked after the run so the error banner and
+   the editor visibly agree on which statement broke. */
+.sql-failed-line {
+  background-color: hsl(var(--destructive) / 0.10);
+}
+.sql-failed-line-gutter {
+  box-shadow: inset 2px 0 0 0 hsl(var(--destructive));
+}
 
 @keyframes nc-running-line-pulse {
   0%, 100% { background-color: hsl(var(--primary) / 0.16); }

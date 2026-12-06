@@ -583,14 +583,21 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
   );
 
   // Mirror the statement being executed into the editor as a line highlight.
+  // After a failed run the failing statement stays marked, so the error banner
+  // and the editor point at the same place.
   useEffect(() => {
     const executing = tab.executingStatement ?? null;
-    if (!executing) {
-      editorRef.current?.highlightLines(null);
+    if (executing) {
+      editorRef.current?.highlightLines(executing.startLine, executing.endLine);
       return;
     }
-    editorRef.current?.highlightLines(executing.startLine, executing.endLine);
-  }, [tab.executingStatement]);
+    const failed = tab.failedStatement ?? null;
+    if (failed) {
+      editorRef.current?.highlightLines(failed.startLine, failed.endLine, 'failed');
+      return;
+    }
+    editorRef.current?.highlightLines(null);
+  }, [tab.executingStatement, tab.failedStatement]);
 
   const formatSql = () => {
     const dialect = SQL_DIALECTS[tab.kind] ?? 'postgresql';

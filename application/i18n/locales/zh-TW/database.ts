@@ -226,6 +226,7 @@ export const zhTNDatabaseMessages: Messages = {
   'databases.workbench.resultSet': '結果 {index}',
   'databases.workbench.resultSetHint': '第 {index} 條語句，起始於第 {line} 行',
   'databases.workbench.resultSetFailed': '執行失敗',
+  'databases.workbench.statementFailed': '第 {index}/{total} 條語句執行失敗（第 {line} 行）：{sql}\n{error}',
   'databases.workbench.resultSets': '語句結果',
   'databases.workbench.noTab': '目前沒有開啟的查詢分頁。',
   'databases.workbench.statementOk': '語句已完成：{command}',
