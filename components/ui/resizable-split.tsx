@@ -73,14 +73,27 @@ export function beginSplitDrag(
     } catch {
         // Pointer capture is best effort; window listeners still work.
     }
+    let frame = 0;
+    let pendingRatio = 0;
+    const apply = () => {
+        frame = 0;
+        commit(pendingRatio);
+    };
     const onMove = (moveEvent: PointerEvent) => {
-        commit(
+        pendingRatio =
             orientation === 'horizontal'
                 ? ratioFromPointer(moveEvent.clientX, rect.left, rect.width, minRatio, maxRatio)
-                : ratioFromPointer(moveEvent.clientY, rect.top, rect.height, minRatio, maxRatio),
-        );
+                : ratioFromPointer(moveEvent.clientY, rect.top, rect.height, minRatio, maxRatio);
+        // One update per frame: panes can be expensive to re-render, and pointer
+        // events can arrive far more often than the display refreshes.
+        if (!frame) frame = requestAnimationFrame(apply);
     };
     const stop = () => {
+        if (frame) {
+            cancelAnimationFrame(frame);
+            frame = 0;
+            commit(pendingRatio);
+        }
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', stop);
         window.removeEventListener('pointercancel', stop);

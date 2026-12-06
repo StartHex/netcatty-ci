@@ -1,6 +1,6 @@
 import Editor, { loader, type Monaco, type OnMount, useMonaco } from '@monaco-editor/react';
 import { Loader2 } from 'lucide-react';
-import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useClipboardBackend } from '@/application/state/useClipboardBackend';
 import {
   buildMonacoPasteEdits,
@@ -34,6 +34,9 @@ export interface ScriptCodeEditorProps {
   ariaLabel?: string;
   /** Hint shown while the editor is empty. */
   placeholder?: string;
+  /** Monaco model URI. Give each tab its own path so switching tabs keeps the
+   * model, undo history and scroll position instead of replacing the text. */
+  modelPath?: string;
   /** Let Tab move to the next control instead of inserting indentation. */
   tabFocusMode?: boolean;
   /** Run the surrounding form's submit action for Cmd/Ctrl+Enter. */
@@ -126,6 +129,7 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
   autoFocus = false,
   ariaLabel,
   placeholder,
+  modelPath,
   tabFocusMode = false,
   onSubmitShortcut,
   sqlCompletion,
@@ -259,17 +263,16 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
         ? registerSqlMonacoCompletionProvider(monacoInstance, () => sqlCompletionRef.current?.() ?? [])
         : null;
 
-    const actions: ScriptEditorActionConfig[] = [];
-    if (onSubmitShortcut) {
-      actions.push({
-        id: 'netcatty.scriptEditor.submit',
-        label: 'Submit Script',
-        keybinding: monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.Enter,
-        run: () => {
-          onSubmitShortcutRef.current?.();
-        },
-      });
-    }
+    // Always registered: the callback is read through a ref, so changing the
+    // parent's handler does not need a new onMount (and a new editor action).
+    const actions: ScriptEditorActionConfig[] = [{
+      id: 'netcatty.scriptEditor.submit',
+      label: 'Submit Script',
+      keybinding: monacoInstance.KeyMod.CtrlCmd | monacoInstance.KeyCode.Enter,
+      run: () => {
+        onSubmitShortcutRef.current?.();
+      },
+    }];
     // Fallback paste path for Electron where Monaco clipboardPasteAction can fail.
     // When focus is in the find/replace widget, paste into that input instead of the body.
     actions.push({
@@ -307,9 +310,31 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
       syncContentLeft();
     });
     if (autoFocus) editor.focus();
-  }, [autoFocus, language, onSubmitShortcut]);
+  }, [autoFocus, language]);
 
   const editorHeight = fill ? '100%' : `${height}px`;
+
+  // Stable identity: @monaco-editor/react re-applies `options` whenever the
+  // object changes, so an inline literal made every keystroke call
+  // updateOptions() on the editor.
+  const editorOptions = useMemo(() => ({
+    // Prefer native context menu in Electron so right-click Paste uses OS clipboard path.
+    contextmenu: false,
+    minimap: { enabled: minimap },
+    fontSize: 13,
+    lineNumbers: 'on' as const,
+    wordWrap: 'on' as const,
+    scrollBeyondLastLine: false,
+    automaticLayout: true,
+    tabSize: 2,
+    insertSpaces: true,
+    folding: true,
+    renderLineHighlight: 'line' as const,
+    padding: { top: 8, bottom: 8 },
+    bracketPairColorization: { enabled: true },
+    ariaLabel,
+    tabFocusMode,
+  }), [ariaLabel, minimap, tabFocusMode]);
 
   return (
     <div className={fill ? 'h-full min-h-0 relative' : 'relative'} style={fill ? undefined : { height }}>
@@ -317,6 +342,7 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
         height={editorHeight}
         language={language}
         value={value}
+        path={modelPath}
         onChange={(next) => onChange(next ?? '')}
         onMount={handleMount}
         theme={themeName}
@@ -325,24 +351,7 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
             <Loader2 size={24} className="animate-spin text-muted-foreground" />
           </div>
         )}
-        options={{
-          // Prefer native context menu in Electron so right-click Paste uses OS clipboard path.
-          contextmenu: false,
-          minimap: { enabled: minimap },
-          fontSize: 13,
-          lineNumbers: 'on',
-          wordWrap: 'on',
-          scrollBeyondLastLine: false,
-          automaticLayout: true,
-          tabSize: 2,
-          insertSpaces: true,
-          folding: true,
-          renderLineHighlight: 'line',
-          padding: { top: 8, bottom: 8 },
-          bracketPairColorization: { enabled: true },
-          ariaLabel,
-          tabFocusMode,
-        }}
+        options={editorOptions}
       />
       {placeholder && !value ? (
         <span

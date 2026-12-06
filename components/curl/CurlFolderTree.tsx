@@ -270,8 +270,8 @@ const RequestRow: React.FC<{ request: CurlRequest; depth: number }> = ({ request
       draggable
       data-curl-request-id={request.id}
       className={cn(
-        'group flex items-center gap-3 rounded-md border border-transparent px-3 py-1.5 transition-colors',
-        'hover:border-border/60 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
+        'group flex items-center gap-3 rounded-lg border border-transparent px-3 py-1.5 transition-colors',
+        'hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
         isDragging && 'opacity-40',
       )}
       style={{ paddingLeft: `${depth * 16 + 12}px` }}
@@ -380,8 +380,8 @@ const FolderRow: React.FC<{ node: CurlFolderNode; depth: number }> = ({ node, de
         draggable={!isEditing}
         data-curl-folder-path={node.path}
         className={cn(
-          'group flex items-center gap-1 rounded-md border border-transparent px-2 py-1.5 transition-colors',
-          'hover:border-border/60 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
+          'group flex items-center gap-1 rounded-lg border border-transparent px-2 py-1.5 transition-colors',
+          'hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/50',
           isDropTarget && 'border-primary/40 bg-primary/10 ring-1 ring-primary/30',
           isDragging && 'opacity-40',
           isPulsing && 'bg-primary/10',

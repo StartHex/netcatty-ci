@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Copy, FolderPlus, Plus, Trash2, Waypoints } from 'lucide-react';
 
 import { useI18n } from '../../application/i18n/I18nProvider';
@@ -40,6 +40,9 @@ export const CurlCollections: React.FC<{
   const { t } = useI18n();
   const { setCollapsed } = useCurlFolderCollapse();
   const [query, setQuery] = useState('');
+  // Typing stays responsive while the (possibly large) request list filters in
+  // a lower-priority render, matching the database page.
+  const deferredQuery = useDeferredValue(query);
   const [pendingDelete, setPendingDelete] = useState<CurlRequest | null>(null);
   const [pendingDeleteFolder, setPendingDeleteFolder] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -55,7 +58,7 @@ export const CurlCollections: React.FC<{
   );
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    const needle = deferredQuery.trim().toLowerCase();
     const sorted = [...(requests ?? [])].sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0));
     if (!needle) return sorted;
     return sorted.filter(
@@ -65,7 +68,7 @@ export const CurlCollections: React.FC<{
         request.method.toLowerCase().includes(needle) ||
         (request.folder ?? '').toLowerCase().includes(needle),
     );
-  }, [requests, query]);
+  }, [requests, deferredQuery]);
 
   const openRequest = (request: CurlRequest) => {
     void onUpdateRequests(
@@ -247,7 +250,7 @@ export const CurlCollections: React.FC<{
             {filtered.map((request) => (
               <div
                 key={request.id}
-                className="group flex items-center gap-3 rounded-md border border-transparent px-3 py-2 hover:border-border/60 hover:bg-muted/40"
+                className="group flex h-14 items-center gap-3 rounded-lg border border-transparent px-3 transition-colors hover:bg-secondary/60"
               >
                 <button
                   type="button"

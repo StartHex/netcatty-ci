@@ -663,7 +663,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
     <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-1.5">
       <Button
         size="sm"
-        className="h-7 text-xs"
+        className="h-8 text-xs"
         disabled={tab.running || !tab.connected || !tab.sql.trim()}
         onClick={runActiveQuery}
       >
@@ -678,7 +678,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
         <Button
           size="sm"
           variant="outline"
-          className="nc-anim-pop-in h-7 text-xs"
+          className="nc-anim-pop-in h-8 text-xs"
           onClick={() => workbench.cancelQuery(tab.id)}
         >
           <Square className="mr-1 h-3 w-3" />
@@ -691,7 +691,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
       />
       <Popover>
         <PopoverTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-7 w-7 p-0">
+          <Button size="sm" variant="ghost" className="h-8 w-8 p-0">
             <Bookmark className="h-3.5 w-3.5" />
           </Button>
         </PopoverTrigger>
@@ -731,7 +731,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 w-7 p-0"
+            className="h-8 w-8 p-0"
             disabled={!tab || !onUpdateConnections}
             onClick={() => {
               setSaveQueryName('');
@@ -748,7 +748,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 w-7 p-0"
+            className="h-8 w-8 p-0"
             onClick={() => void openSqlFile()}
           >
             <FileCode2 className="h-3.5 w-3.5" />
@@ -761,7 +761,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
           <Button
             size="sm"
             variant="ghost"
-            className="relative h-7 w-7 p-0"
+            className="relative h-8 w-8 p-0"
             data-testid="db-save-sql-file"
             aria-label={t('databases.workbench.saveSqlFile')}
             onClick={(event) => void saveSqlToFile(event.shiftKey)}
@@ -779,7 +779,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
           <TooltipTrigger asChild>
             <button
               type="button"
-              className="flex h-7 max-w-[180px] items-center gap-1 rounded px-1.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="flex h-8 max-w-[180px] items-center gap-1 rounded px-1.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
               onClick={() => void saveSqlToFile(true)}
             >
               <span className="truncate font-mono">{sqlFileName(tab.filePath)}</span>
@@ -794,7 +794,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
       ) : null}
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={formatSql}>
+          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={formatSql}>
             <Wand2 className="h-3.5 w-3.5" />
           </Button>
         </TooltipTrigger>
@@ -802,7 +802,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setAiOpen(true)}>
+          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setAiOpen(true)}>
             <Sparkles className="h-3.5 w-3.5" />
           </Button>
         </TooltipTrigger>
@@ -813,7 +813,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
           <Button
             size="sm"
             variant="outline"
-            className="nc-anim-pop-in h-7 text-xs"
+            className="nc-anim-pop-in h-8 text-xs"
             disabled={tab.running || tab.transactionBusy}
             onClick={() => void workbench.commitTransaction(tab.id)}
           >
@@ -823,7 +823,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
           <Button
             size="sm"
             variant="ghost"
-            className="nc-anim-pop-in h-7 text-xs"
+            className="nc-anim-pop-in h-8 text-xs"
             disabled={tab.running || tab.transactionBusy}
             onClick={() => void workbench.rollbackTransaction(tab.id)}
           >
@@ -834,7 +834,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 text-xs"
+          className="h-8 text-xs"
           disabled={tab.running || !tab.connected || tab.transactionBusy}
           onClick={() => void workbench.beginTransaction(tab.id)}
         >
@@ -847,7 +847,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 w-7 p-0"
+            className="h-8 w-8 p-0"
             disabled={activeHistory.length === 0}
             aria-label={t('databases.workbench.history')}
           >
@@ -877,7 +877,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 w-7 p-0"
+            className="h-8 w-8 p-0"
             disabled={!tab.result}
             title={t('databases.workbench.exportCsv')}
           >
@@ -904,7 +904,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
         <Button
           size="sm"
           variant={tab.offline && tab.status !== 'error' ? 'default' : 'outline'}
-          className="nc-anim-pop-in h-7 text-xs"
+          className="nc-anim-pop-in h-8 text-xs"
           disabled={tab.status === 'connecting'}
           onClick={() => void workbench.reconnect(tab.id)}
         >
@@ -953,6 +953,7 @@ const DatabaseTabPane: React.FC<DatabaseTabPaneProps> = ({
         value={tab.sql}
         onChange={(value) => workbench.updateSql(tab.id, value)}
         language="sql"
+        modelPath={`inmemory://database/${tab.id}.sql`}
         fill
         active
         autoFocus={autoFocus}
@@ -1329,11 +1330,15 @@ export const DatabaseWorkbenchSurface: React.FC<DatabaseWorkbenchSurfaceProps> =
   const { tabs, activeTab } = workbench;
   const sqlHistory = useSqlHistory();
 
+  // `workbench` is a fresh object on every render; depending on it made this
+  // effect run on every keystroke. `setActiveTabId` is stable, markActive is a
+  // store method.
+  const { setActiveTabId } = workbench;
   useEffect(() => {
     if (!tabId) return;
-    workbench.setActiveTabId(tabId);
+    setActiveTabId(tabId);
     databaseTabStore.markActive(tabId);
-  }, [tabId, workbench]);
+  }, [tabId, setActiveTabId]);
 
   const [schemaWidth, setSchemaWidth] = useState(190);
   const beginSchemaResize = useCallback(
@@ -1341,10 +1346,21 @@ export const DatabaseWorkbenchSurface: React.FC<DatabaseWorkbenchSurfaceProps> =
       event.preventDefault();
       const startX = event.clientX;
       const startWidth = schemaWidth;
+      let pendingX = startX;
+      let frame = 0;
+      const apply = () => {
+        frame = 0;
+        setSchemaWidth(Math.min(560, Math.max(140, startWidth + (pendingX - startX))));
+      };
       const onMove = (move: MouseEvent) => {
-        setSchemaWidth(Math.min(560, Math.max(140, startWidth + (move.clientX - startX))));
+        pendingX = move.clientX;
+        // Coalesce pointer events into one render per frame: the workbench
+        // (editor, schema tree, result grid) is too heavy to re-render at the
+        // raw mousemove rate.
+        if (!frame) frame = requestAnimationFrame(apply);
       };
       const onUp = () => {
+        if (frame) cancelAnimationFrame(frame);
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseup', onUp);
       };
@@ -1389,21 +1405,29 @@ export const DatabaseWorkbenchSurface: React.FC<DatabaseWorkbenchSurfaceProps> =
       event.preventDefault();
       const rect = splitContainerRef.current?.getBoundingClientRect();
       if (!rect) return;
+      let pendingRatio = splitRatio;
+      let frame = 0;
+      const apply = () => {
+        frame = 0;
+        setSplitRatio(pendingRatio);
+      };
       const onMove = (move: MouseEvent) => {
         const next =
           splitDirection === 'vertical'
             ? (move.clientY - rect.top) / Math.max(1, rect.height)
             : (move.clientX - rect.left) / Math.max(1, rect.width);
-        setSplitRatio(Math.min(0.8, Math.max(0.2, next)));
+        pendingRatio = Math.min(0.8, Math.max(0.2, next));
+        if (!frame) frame = requestAnimationFrame(apply);
       };
       const onUp = () => {
+        if (frame) cancelAnimationFrame(frame);
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseup', onUp);
       };
       document.addEventListener('mousemove', onMove);
       document.addEventListener('mouseup', onUp);
     },
-    [splitDirection],
+    [splitDirection, splitRatio],
   );
 
   if (!activeTab) {
@@ -2455,7 +2479,7 @@ const ResultGrid: React.FC<ResultGridProps> = ({
             <Button
               size="sm"
               variant="outline"
-              className="h-7 text-xs"
+              className="h-8 text-xs"
               onClick={() => {
                 if (!preview) return;
                 onCopyCell?.(preview.value);
@@ -2464,7 +2488,7 @@ const ResultGrid: React.FC<ResultGridProps> = ({
               <Check className="mr-1 h-3 w-3" />
               {t('databases.workbench.contextCopyCell')}
             </Button>
-            <Button size="sm" className="h-7 text-xs" onClick={() => setPreview(null)}>
+            <Button size="sm" className="h-8 text-xs" onClick={() => setPreview(null)}>
               {t('common.close')}
             </Button>
           </DialogFooter>
