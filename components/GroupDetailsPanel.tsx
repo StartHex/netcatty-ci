@@ -1430,6 +1430,63 @@ const GroupDetailsPanel: React.FC<GroupDetailsPanelPropsWithResize> = ({
           />
         </HostDetailsSection>
       </AsidePanelContent>
+
+      <Dialog open={unifiedDonorPickerOpen} onOpenChange={setUnifiedDonorPickerOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("vault.groups.details.unifiedPassword.pickTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("vault.groups.details.unifiedPassword.pickDescription")}
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            autoFocus
+            placeholder={t("vault.groups.details.unifiedPassword.pickSearch")}
+            value={unifiedDonorQuery}
+            onChange={(e) => setUnifiedDonorQuery(e.target.value)}
+            className="h-9"
+          />
+          <div className="max-h-72 overflow-y-auto -mx-1 px-1 space-y-1">
+            {filteredUnifiedDonorHosts.length === 0 && (
+              <p className="px-2 py-6 text-center text-sm text-muted-foreground">
+                {t("vault.groups.details.unifiedPassword.pickEmpty")}
+              </p>
+            )}
+            {filteredUnifiedDonorHosts.slice(0, 100).map((donor) => (
+              <button
+                key={donor.id}
+                type="button"
+                onClick={() => chooseUnifiedPasswordDonor(donor)}
+                className="w-full text-left rounded-md px-3 py-2 hover:bg-secondary transition-colors"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-sm font-medium truncate">{donor.label}</span>
+                  {hostInGroupSubtree(donor, groupPath) && (
+                    <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
+                      {t("vault.groups.details.unifiedPassword.pickInGroup")}
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-muted-foreground truncate">
+                  {donor.username || donor.label}@{donor.hostname || donor.label}
+                  {donor.group ? ` · ${donor.group}` : ""}
+                </div>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t("vault.groups.details.unifiedPassword.pickScope")
+              .replace("{count}", String(unifiedPasswordTargetCount))}
+          </p>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setUnifiedDonorPickerOpen(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button variant="outline" onClick={keepManualUnifiedPassword}>
+              {t("vault.groups.details.unifiedPassword.useManual")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
       </Dialog>
 
       <AsidePanelFooter>
