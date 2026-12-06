@@ -51,11 +51,13 @@ export type SessionSnapshotActions = Pick<
   | 'createLocalTerminal'
   | 'createSerialSession'
   | 'connectToHost'
+  | 'connectToHostRemoteDesktop'
   | 'updateSessionStatus'
   | 'updateSessionFontSize'
   | 'clearSessionFontSizeOverride'
   | 'createWorkspaceWithHosts'
   | 'createWorkspaceFromSessions'
+  | 'convertSessionToWorkspace'
   | 'addSessionToWorkspace'
   | 'moveWorkspacePane'
   | 'appendHostToWorkspace'
@@ -84,6 +86,7 @@ export type SessionSnapshotActions = Pick<
   | 'updateSessionRestoreCwd'
   | 'getSessionRestoreCwd'
   | 'updateSessionDynamicTitle'
+  | 'updateSessionPromptHost'
   | 'updateSessionCodingCliProvider'
 >;
 

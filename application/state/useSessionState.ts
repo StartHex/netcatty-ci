@@ -5,10 +5,15 @@ import { addLogView, getLogViewTabId, removeLogView, type LogView } from './logV
 import {
   createHostTerminalSession,
   createLocalTerminalSession,
+  createRemoteDesktopSession,
   createSerialTerminalSession,
   createWorkspaceHostTerminalSession,
   type LocalTerminalOptions,
 } from './sessionFactories';
+import {
+  isRemoteDesktopProtocol,
+  type RemoteDesktopProtocol,
+} from '../../domain/remoteDesktop';
 import { isScriptSnippet } from '../../domain/snippetScript.ts';
 import {
 appendPaneToWorkspaceRoot,
@@ -38,11 +43,13 @@ import { activeTabStore } from './activeTabStore';
 import {
   publishSessionCodingCliProvider,
   publishSessionDynamicTitle,
+  publishSessionPromptHost,
   sessionPresentationStore,
 } from './sessionPresentationStore';
 import {
   closeSessionsState,
   detachSessionFromWorkspaceState,
+  resolveActiveTabAfterCloseWorkspace,
 } from './sessionWorkspaceDetach';
 import { getAISessionsSnapshot } from './aiSessionsStore';
 import { getPersistedAiSessionsSnapshot } from './aiStateSnapshots';
@@ -55,7 +62,40 @@ import {
   LOCAL_STORAGE_ADAPTER_CHANGED_EVENT,
   localStorageAdapter,
 } from '../../infrastructure/persistence/localStorageAdapter';
-import { netcattyBridge } from '../../infrastructure/services/netcattyBridge';
+import {
+  netcattyBridge,
+  type RemoteDesktopBridgeApi,
+  type RemoteDesktopCertDecisionValue,
+  type RemoteDesktopCertVerifyEvent,
+  type RemoteDesktopLocalDisplay,
+  type RemoteDesktopOpenSystemClientOptions,
+  type RemoteDesktopRdpdrDriveConfig,
+  type RemoteDesktopRdpdrPickFolderResult,
+  type RemoteDesktopRdpdrRegisterDrivesResult,
+  type RemoteDesktopRdpdrRequest,
+  type RemoteDesktopRdpdrResponse,
+  type RemoteDesktopStartOptions,
+  type RemoteDesktopStatsEvent,
+} from '../../infrastructure/services/netcattyBridge';
+
+export type {
+  RemoteDesktopBridgeApi,
+  RemoteDesktopCertDecisionValue,
+  RemoteDesktopCertVerifyEvent,
+  RemoteDesktopLocalDisplay,
+  RemoteDesktopOpenSystemClientOptions,
+  RemoteDesktopRdpdrDriveConfig,
+  RemoteDesktopRdpdrPickFolderResult,
+  RemoteDesktopRdpdrRegisterDrivesResult,
+  RemoteDesktopRdpdrRequest,
+  RemoteDesktopRdpdrResponse,
+  RemoteDesktopStartOptions,
+  RemoteDesktopStatsEvent,
+};
+
+export function getRemoteDesktopBridge(): RemoteDesktopBridgeApi | undefined {
+  return netcattyBridge.get()?.remoteDesktop;
+}
 import { sessionRestoreStorage } from './sessionRestoreStorage';
 import {
   buildAndWriteSessionRestorePayload,
@@ -75,7 +115,17 @@ import {
   getSessionConnectionLabel,
 } from '../../domain/sessionTabTitle';
 import { cleanupClosedTerminalSessions } from './aiStateSnapshots';
+import { captureClosingTerminalSessions } from './terminalSessionCloseCapture';
 import { syncSessionHostLabels } from '../../domain/syncSessionHostLabels';
+import {
+  createClosedSessionEntry,
+  createClosedWorkspaceEntry,
+  materializeClosedTabEntry,
+  popClosedTabEntry,
+  pushClosedTabEntry,
+  type ClosedTabEntry,
+  type ReopenClosedTabMaterialized,
+} from '../../domain/closedTabHistory';
 import { useVaultSnapshotField } from './vaultSnapshotStore';
 
 export function addWorkspaceIfMissing(
@@ -277,6 +327,10 @@ export const useSessionState = ({
   const [restorePreviousSessionRevision, setRestorePreviousSessionRevision] = useState(0);
   const sessionsRef = useRef(sessions);
   const tabOrderRef = useRef(tabOrder);
+  // Bounded in-memory LIFO stack of recently closed standalone tabs and split
+  // workspaces (Cmd/Ctrl+Shift+T). Kept in a ref so closing tabs adds no extra
+  // React re-renders and never persists ephemeral/session data to localStorage.
+  const closedTabHistoryRef = useRef<ClosedTabEntry[]>([]);
   const scheduleSessionRestorePersistRef = useRef<() => void>(() => {});
   const sessionRestoreCwdByIdRef = useRef(
     new Map(
@@ -551,6 +605,14 @@ export const useSessionState = ({
     publishSessionDynamicTitle(sessionId, nextTitle);
   }, []);
 
+  const updateSessionPromptHost = useCallback((
+    sessionId: string,
+    hostname: string | null,
+    options?: { fromJumpServer?: boolean },
+  ) => {
+    publishSessionPromptHost(sessionId, hostname?.trim() || null, options);
+  }, []);
+
   const updateSessionCodingCliProvider = useCallback((
     sessionId: string,
     providerId: CodingCliProviderId | null,
@@ -576,12 +638,97 @@ export const useSessionState = ({
 
   const connectToHost = useCallback((host: Host, options?: { hidden?: boolean }) => {
     const hidden = options?.hidden === true;
-    const newSession = createHostTerminalSession(crypto.randomUUID(), host);
+    const isSshHost = !host.protocol || host.protocol === "ssh" || host.protocol === "mosh" || host.protocol === "et";
+    const defaultCompanionProto: RemoteDesktopProtocol | null = isSshHost
+      ? host.rdpConfig?.enabled && host.rdpConfig?.defaultConnect
+        ? "rdp"
+        : host.vncConfig?.enabled && host.vncConfig?.defaultConnect
+          ? "vnc"
+          : null
+      : null;
+    const newSession = defaultCompanionProto
+      ? createRemoteDesktopSession(crypto.randomUUID(), host, defaultCompanionProto)
+      : createHostTerminalSession(crypto.randomUUID(), host);
     const sessionToAdd = hidden ? { ...newSession, hiddenFromTabs: true } : newSession;
     setSessions(prev => [...prev, sessionToAdd]);
     if (!hidden) setActiveTabId(newSession.id);
     return newSession.id;
   }, [setActiveTabId]);
+
+  const connectToHostRemoteDesktop = useCallback((
+    host: Host,
+    protocol: RemoteDesktopProtocol,
+    options?: { splitFromSessionId?: string; direction?: SplitDirection },
+  ) => {
+    const newSessionId = crypto.randomUUID();
+    const splitFromId = options?.splitFromSessionId;
+    if (splitFromId) {
+      const sourceSession = sessionsRef.current.find((s) => s.id === splitFromId);
+      if (sourceSession) {
+        const direction: SplitDirection = options?.direction ?? 'vertical';
+        const position = direction === 'horizontal' ? 'bottom' : 'right';
+        if (sourceSession.workspaceId) {
+          const wsId = sourceSession.workspaceId;
+          const newSession = createRemoteDesktopSession(newSessionId, host, protocol, {
+            workspaceId: wsId,
+          });
+          setSessions((prev) => addTerminalSessionIfMissing(prev, newSession));
+          setWorkspaces((prev) =>
+            insertWorkspacePaneIfMissing(prev, wsId, newSessionId, {
+              direction,
+              position,
+              targetSessionId: splitFromId,
+            }),
+          );
+          setActiveTabId(wsId);
+          return newSessionId;
+        }
+        const standaloneHint: SplitHint = { direction, position };
+        const createdWs = createWorkspaceEntity(splitFromId, newSessionId, standaloneHint);
+        const newSession = createRemoteDesktopSession(newSessionId, host, protocol, {
+          workspaceId: createdWs.id,
+        });
+        const mergedTitle = buildMergedWorkspaceTitle(
+          getSessionConnectionLabel(sourceSession),
+          getSessionConnectionLabel(newSession),
+        );
+        const newWorkspace = mergedTitle
+          ? { ...createdWs, title: mergedTitle, autoTitle: false, generatedTitle: true }
+          : createdWs;
+        setSessions((prev) => {
+          const withUpdatedSource = prev.map((s) =>
+            s.id === splitFromId ? { ...s, workspaceId: newWorkspace.id } : s,
+          );
+          return addTerminalSessionIfMissing(withUpdatedSource, newSession);
+        });
+        setWorkspaces((prev) => addWorkspaceIfMissing(prev, newWorkspace));
+        setTabOrder((prev) => {
+          const idx = prev.indexOf(splitFromId);
+          if (idx === -1) return prev;
+          const next = [...prev];
+          next[idx] = newWorkspace.id;
+          return next;
+        });
+        setActiveTabId(newWorkspace.id);
+        return newSessionId;
+      }
+    }
+
+    const newSession = createRemoteDesktopSession(newSessionId, host, protocol);
+    setSessions((prev) => [...prev, newSession]);
+    setActiveTabId(newSessionId);
+    return newSessionId;
+  }, [setActiveTabId]);
+
+  const setSessionPoppedOut = useCallback((sessionId: string, poppedOut: boolean) => {
+    setSessions(prev => prev.map((s) => {
+      if (s.id !== sessionId) return s;
+      if (poppedOut) return { ...s, hiddenFromTabs: true, poppedOut: true };
+      if (!s.poppedOut) return s;
+      const { hiddenFromTabs: _hidden, poppedOut: _poppedOut, ...rest } = s;
+      return rest;
+    }));
+  }, []);
 
   const updateSessionStatus = useCallback((sessionId: string, status: TerminalSession['status']) => {
     setSessions(prev => updateRestoredSessionStatusState(prev, sessionId, status));
@@ -600,32 +747,63 @@ export const useSessionState = ({
   }, []);
 
   const closeWorkspace = useCallback((workspaceId: string) => {
-    const closedIds = sessionsRef.current
-      .filter(session => session.workspaceId === workspaceId)
-      .map(session => session.id);
+    const closingWorkspace = workspacesRef.current.find(w => w.id === workspaceId);
+    const closingSessions = sessionsRef.current.filter(session => session.workspaceId === workspaceId);
+    if (closingWorkspace && closingSessions.length > 0) {
+      const closedEntry = createClosedWorkspaceEntry(closingWorkspace, closingSessions, {
+        cwdBySessionId: sessionRestoreCwdByIdRef.current,
+      });
+      if (closedEntry) {
+        closedTabHistoryRef.current = pushClosedTabEntry(closedTabHistoryRef.current, closedEntry);
+      }
+    }
+    const closedIds = closingSessions.map(session => session.id);
+    captureClosingTerminalSessions(closedIds);
     cleanupClosedTerminalSessions(closedIds);
     for (const sessionId of closedIds) {
       sessionPresentationStore.clearSession(sessionId);
     }
+    const preferredTabId = activeTabStore.getPreviousActiveTabId();
+    const tabOrderSnapshot = tabOrderRef.current;
+    const sessionsSnapshot = sessionsRef.current;
+    // Queue removal outside the workspace updater so React retains it when
+    // lower-priority session updates are rebased after this close.
+    setSessions(prevSessions => prevSessions.filter(s => s.workspaceId !== workspaceId));
+    setTabOrder(prevTabOrder => prevTabOrder.filter(id => id !== workspaceId));
     setWorkspaces(prevWorkspaces => {
       const remainingWorkspaces = prevWorkspaces.filter(w => w.id !== workspaceId);
+      const remainingSessions = sessionsSnapshot.filter(s => s.workspaceId !== workspaceId);
 
-      setSessions(prevSessions => prevSessions.filter(s => s.workspaceId !== workspaceId));
-
-      const currentActiveTabId = activeTabStore.getActiveTabId();
-      if (currentActiveTabId === workspaceId) {
-        if (remainingWorkspaces.length > 0) {
-          setActiveTabId(remainingWorkspaces[remainingWorkspaces.length - 1].id);
-        } else {
-          setActiveTabId('vault');
-        }
+      const nextActiveTabId = resolveActiveTabAfterCloseWorkspace({
+        currentActiveTabId: activeTabStore.getActiveTabId(),
+        closedWorkspaceId: workspaceId,
+        previousWorkspaces: prevWorkspaces,
+        remainingWorkspaces,
+        remainingSessions,
+        tabOrder: tabOrderSnapshot,
+        preferredTabId,
+      });
+      if (nextActiveTabId) {
+        // Closing must not rewrite previous-tab history to the closed workspace.
+        activeTabStore.setActiveTabId(nextActiveTabId, { recordPrevious: false });
       }
 
       return remainingWorkspaces;
     });
-  }, [setActiveTabId]);
+  }, []);
 
   const closeSessions = useCallback((sessionIds: string[]) => {
+    for (const sessionId of new Set(sessionIds)) {
+      const targetSession = sessionsRef.current.find(session => session.id === sessionId);
+      if (!targetSession) continue;
+      const closedEntry = createClosedSessionEntry(targetSession, {
+        lastCwd: sessionRestoreCwdByIdRef.current.get(sessionId),
+      });
+      if (closedEntry) {
+        closedTabHistoryRef.current = pushClosedTabEntry(closedTabHistoryRef.current, closedEntry);
+      }
+    }
+    captureClosingTerminalSessions(sessionIds);
     cleanupClosedTerminalSessions(sessionIds);
     for (const sessionId of sessionIds) {
       sessionPresentationStore.clearSession(sessionId);
@@ -652,6 +830,46 @@ export const useSessionState = ({
       activeTabStore.setActiveTabId(result.activeTabId, { recordPrevious: false });
     }
   }, []);
+
+  const reopenLastClosedTab = useCallback((options?: {
+    availableHostIds?: ReadonlySet<string>;
+    hostsById?: ReadonlyMap<string, Host>;
+  }): ReopenClosedTabMaterialized | null => {
+    const { entry, nextHistory } = popClosedTabEntry(closedTabHistoryRef.current, {
+      availableHostIds: options?.availableHostIds,
+    });
+    closedTabHistoryRef.current = nextHistory;
+    if (!entry) return null;
+
+    const materialized = materializeClosedTabEntry(entry, {
+      hostsById: options?.hostsById,
+    });
+    if (!materialized) return null;
+
+    if (materialized.kind === 'session') {
+      const reopenedSession = materialized.session;
+      setSessions(prev => addTerminalSessionIfMissing(prev, reopenedSession));
+      setTabOrder(prev => (prev.includes(reopenedSession.id) ? prev : [...prev, reopenedSession.id]));
+      setActiveTabId(reopenedSession.id);
+      return materialized;
+    }
+
+    const { workspace, sessions: reopenedSessions } = materialized;
+    const reopenedSessionIds = new Set(reopenedSessions.map(s => s.id));
+    setSessions(prev => {
+      if (prev.some(s => reopenedSessionIds.has(s.id))) return prev;
+      return [...prev, ...reopenedSessions];
+    });
+    setWorkspaces(prev => addWorkspaceIfMissing(prev, workspace));
+    setTabOrder(prev => (prev.includes(workspace.id) ? prev : [...prev, workspace.id]));
+    setActiveTabId(workspace.id);
+    return materialized;
+  }, [setActiveTabId]);
+
+  const getClosedTabHistoryCount = useCallback(
+    () => closedTabHistoryRef.current.length,
+    [],
+  );
 
   const closeSession = useCallback((sessionId: string, e?: MouseEvent) => {
     e?.stopPropagation();
@@ -1260,7 +1478,7 @@ export const useSessionState = ({
   // orphanSessions changes with every session status update.
   const orphanSessionsRef = useRef(orphanSessions);
   orphanSessionsRef.current = orphanSessions;
-  const canUseGlobalBroadcast = orphanSessions.length >= 2;
+  const canUseGlobalBroadcast = orphanSessions.filter((s) => !isRemoteDesktopProtocol(s.protocol)).length >= 2;
 
   // Losing the group must disarm broadcast before another tab can join it.
   // Compose-bar send target follows the toolbar switch back to active-only.
@@ -1282,6 +1500,30 @@ export const useSessionState = ({
         setActiveTabId(updated.length > 0 ? updated[updated.length - 1].id : 'vault');
       }
       return updated;
+    });
+  }, [setActiveTabId]);
+
+  const convertSessionToWorkspace = useCallback((sessionId: string) => {
+    const standaloneIds = orphanSessionsRef.current.map(session => session.id);
+    const workspace = createWorkspaceFromSessionIds([sessionId], {
+      title: DEFAULT_WORKSPACE_TITLE,
+      autoTitle: true,
+      viewMode: 'focus',
+    });
+
+    setSessions(prev => {
+      const source = prev.find(session => session.id === sessionId);
+      if (!source || source.workspaceId || source.hiddenFromTabs) return prev;
+
+      setWorkspaces(current => addWorkspaceIfMissing(current, workspace));
+      setTabOrder(current => {
+        if (current.includes(workspace.id)) return current;
+        // Unreordered terminal tabs may only have an implicit position.
+        const order = current.includes(sessionId) ? current : [...new Set([...current, ...standaloneIds])];
+        return order.map(id => id === sessionId ? workspace.id : id);
+      });
+      setActiveTabId(workspace.id);
+      return prev.map(session => session === source ? { ...session, workspaceId: workspace.id } : session);
     });
   }, [setActiveTabId]);
 
@@ -1563,15 +1805,20 @@ export const useSessionState = ({
     createLocalTerminal,
     createSerialSession,
     connectToHost,
+    connectToHostRemoteDesktop,
     closeSession,
     closeSessions,
     closeWorkspace,
+    reopenLastClosedTab,
+    getClosedTabHistoryCount,
     updateSessionStatus,
     updateSessionFontSize,
+    setSessionPoppedOut,
     clearSessionFontSizeOverride,
     createWorkspaceWithHosts,
     createWorkspaceFromTargets,
     createWorkspaceFromSessions,
+    convertSessionToWorkspace,
     addSessionToWorkspace,
     moveWorkspacePane,
     removeSessionFromWorkspace,
@@ -1611,6 +1858,7 @@ export const useSessionState = ({
     updateSessionRestoreCwd,
     getSessionRestoreCwd,
     updateSessionDynamicTitle,
+    updateSessionPromptHost,
     updateSessionCodingCliProvider,
   };
 };

@@ -22,6 +22,13 @@ import {
   shouldShowSftpUploadFolderMenu,
   shouldShowSftpUploadFilesMenu,
 } from './sftpUploadMenu';
+import { useStoredString } from '../../application/state/useStoredString';
+import {
+  DEFAULT_SFTP_TREE_FOLDER_DOUBLE_CLICK_BEHAVIOR,
+  isSftpTreeFolderDoubleClickBehavior,
+  type SftpTreeFolderDoubleClickBehavior,
+} from '../../domain/sftpTreeFolderDoubleClick';
+import { STORAGE_KEY_SFTP_TREE_DOUBLE_CLICK_BEHAVIOR } from '../../infrastructure/config/storageKeys';
 interface ContextTarget {
   entry: SftpFileEntry;
   entryPath: string;
@@ -29,15 +36,19 @@ interface ContextTarget {
 
 export const getSftpTreeEntryOpenAction = (
   entry: SftpFileEntry,
-): 'up' | 'navigate' | 'open' => {
+  folderDoubleClickBehavior: SftpTreeFolderDoubleClickBehavior = DEFAULT_SFTP_TREE_FOLDER_DOUBLE_CLICK_BEHAVIOR,
+): 'up' | 'navigate' | 'expand' | 'open' => {
   if (entry.name === '..') return 'up';
-  if (isNavigableDirectory(entry)) return 'navigate';
+  if (isNavigableDirectory(entry)) {
+    return folderDoubleClickBehavior === 'expand' ? 'expand' : 'navigate';
+  }
   return 'open';
 };
 
 export const SftpPaneTreeView = React.memo<SftpPaneTreeViewProps>(({
   pane,
   side,
+  isPaneFocused = true,
   onPrepareSelection,
   onLoadChildren,
   onMoveEntriesToPath,
@@ -54,8 +65,11 @@ export const SftpPaneTreeView = React.memo<SftpPaneTreeViewProps>(({
   onReceiveFromOtherPane,
   onOpenFileWithSystemDefault,
   onOpenFileWith,
+  onOpenInExternalEditor,
+  externalEditorLabel,
   onEditFile,
   onDownloadFile,
+  onDownloadFiles,
   onExtractArchive,
   onCreateArchive,
   onEditPermissions,
@@ -65,8 +79,11 @@ export const SftpPaneTreeView = React.memo<SftpPaneTreeViewProps>(({
   onUploadExternalFiles,
   onUploadExternalFileList,
   onUploadExternalFolder,
+  onInsertPathToTerminal,
+  onCdInTerminal,
   sorting,
   reloadRequest,
+  folderDoubleClickBehavior,
 }) => {
   const {
     columnWidths,
@@ -213,10 +230,14 @@ export const SftpPaneTreeView = React.memo<SftpPaneTreeViewProps>(({
   onOpenFileWithSystemDefaultRef.current = onOpenFileWithSystemDefault;
   const onOpenFileWithRef = useRef(onOpenFileWith);
   onOpenFileWithRef.current = onOpenFileWith;
+  const onOpenInExternalEditorRef = useRef(onOpenInExternalEditor);
+  onOpenInExternalEditorRef.current = onOpenInExternalEditor;
   const onEditFileRef = useRef(onEditFile);
   onEditFileRef.current = onEditFile;
   const onDownloadFileRef = useRef(onDownloadFile);
   onDownloadFileRef.current = onDownloadFile;
+  const onDownloadFilesRef = useRef(onDownloadFiles);
+  onDownloadFilesRef.current = onDownloadFiles;
   const onExtractArchiveRef = useRef(onExtractArchive);
   onExtractArchiveRef.current = onExtractArchive;
   const onCreateArchiveRef = useRef(onCreateArchive);
@@ -420,10 +441,22 @@ export const SftpPaneTreeView = React.memo<SftpPaneTreeViewProps>(({
     }
     lastClickedPathRef.current = entryPath;
   }, [focusTreeContainer, pane.id]);
+  const [storedFolderDoubleClickBehavior] = useStoredString<SftpTreeFolderDoubleClickBehavior>(
+    STORAGE_KEY_SFTP_TREE_DOUBLE_CLICK_BEHAVIOR,
+    DEFAULT_SFTP_TREE_FOLDER_DOUBLE_CLICK_BEHAVIOR,
+    isSftpTreeFolderDoubleClickBehavior,
+  );
+  const effectiveFolderDoubleClickBehavior = folderDoubleClickBehavior ?? storedFolderDoubleClickBehavior;
+  const folderDoubleClickBehaviorRef = useRef(effectiveFolderDoubleClickBehavior);
+  folderDoubleClickBehaviorRef.current = effectiveFolderDoubleClickBehavior;
   const openTreeEntry = useCallback((entry: SftpFileEntry, entryPath: string) => {
-    const action = getSftpTreeEntryOpenAction(entry);
+    const action = getSftpTreeEntryOpenAction(entry, folderDoubleClickBehaviorRef.current);
     if (action === 'up') {
       onNavigateUpRef.current();
+      return;
+    }
+    if (action === 'expand') {
+      void toggleExpand(entry, entryPath);
       return;
     }
     if (action === 'navigate') {
@@ -431,7 +464,7 @@ export const SftpPaneTreeView = React.memo<SftpPaneTreeViewProps>(({
       return;
     }
     onOpenEntryRef.current(entry, entryPath);
-  }, []);
+  }, [toggleExpand]);
   const stableOnRefresh = useCallback(() => onRefreshRef.current(), []);
   const handleTreeContainerKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -922,7 +955,11 @@ export const SftpPaneTreeView = React.memo<SftpPaneTreeViewProps>(({
     handleNodeDragLeave,
     handleNodeContextMenu,
   });
+  const keyboardSelectionContainsTarget = isPaneFocused && contextTarget != null && selectedPaths.has(contextTarget.entryPath);
   const contextMenuContent = useSftpPaneTreeContextMenu({
+    isPaneFocused,
+    keyboardSelectionContainsTarget,
+    keyboardTargetsEntry: keyboardSelectionContainsTarget && selectedPaths.size === 1,
     contextTarget,
     pane,
     toggleExpand,
@@ -933,6 +970,8 @@ export const SftpPaneTreeView = React.memo<SftpPaneTreeViewProps>(({
     executeMoveAction,
     triggerUploadPicker,
     onUploadExternalFolder,
+    onInsertPathToTerminal,
+    onCdInTerminal,
     uploadEnabled,
     folderUploadEnabled,
     setMoveTargetPaths,
@@ -948,8 +987,12 @@ export const SftpPaneTreeView = React.memo<SftpPaneTreeViewProps>(({
     onNavigateToRef,
     onOpenFileWithSystemDefaultRef,
     onOpenFileWithRef,
+    onOpenInExternalEditorRef,
+    externalEditorLabel,
     onEditFileRef,
     onDownloadFileRef,
+    onDownloadFilesRef,
+    entryByPathRef,
     onExtractArchiveRef,
     onCreateArchiveRef,
     onEditPermissionsRef,

@@ -149,6 +149,7 @@ export function ChromeHost() {
       sessionRenameTarget: session.sessionRenameTarget,
       setActiveTabId: sessionActions?.setActiveTabId,
       startSessionRename: sessionActions?.startSessionRename,
+      convertSessionToWorkspace: sessionActions?.convertSessionToWorkspace,
       renameSessionInline: sessionActions?.renameSessionInline,
       startWorkspaceRename: sessionActions?.startWorkspaceRename,
       submitSessionRename: sessionActions?.submitSessionRename,

@@ -69,6 +69,7 @@ export interface CattyTurnContext {
   commandBlocklist?: string[];
   commandTimeout?: number;
   responseIdleTimeout?: number;
+  toolOutputMaxChars?: number;
   terminalSessions: TerminalSessionInfo[];
   webSearchConfig?: WebSearchConfig | null;
   getExecutorContext?: () => ExecutorContext;
@@ -76,6 +77,7 @@ export interface CattyTurnContext {
   titleText?: string;
   selectedUserSkillSlugs?: string[];
   forceCompaction?: boolean;
+  pluginContext?: import('../../pluginAiSidebarTypes').PluginAISidebarTurnContext | null;
 }
 
 export interface ExternalTurnContext {
@@ -89,6 +91,7 @@ export interface ExternalTurnContext {
   defaultTargetSession?: DefaultTargetSessionHint;
   providers: ProviderConfig[];
   selectedAgentModel?: string;
+  chooseGrokMode?: boolean;
   toolIntegrationMode: AIToolIntegrationMode;
   selectedUserSkillSlugs?: string[];
   permissionMode: AIPermissionMode;
@@ -191,6 +194,7 @@ export interface PrepareStepContextInput {
   maxOutputTokens?: number;
   protectRecentMessages?: number;
   toolOutputStore?: ToolOutputStore;
+  toolOutputMaxChars?: number;
   runtimeContext: import('../cattyRuntimeContext').CattyRuntimeContext;
   onEvent?: AgentEventListener;
 }

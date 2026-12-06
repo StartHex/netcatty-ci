@@ -106,6 +106,23 @@ test("buildSessionRestorePayload excludes silent MCP sessions and their tabs", (
   assert.notEqual(payload.activeTabId, "s2");
 });
 
+test("buildSessionRestorePayload keeps tabs moved to their own window as plain tabs", () => {
+  const payload = buildSessionRestorePayload({
+    sessions: [
+      session("s1"),
+      { ...session("s2"), hiddenFromTabs: true, poppedOut: true },
+    ],
+    workspaces: [],
+    tabOrder: ["s1", "s2"],
+    activeTabId: "s1",
+    now: 123,
+  });
+
+  assert.deepEqual(payload.sessions.map((entry) => entry.id), ["s1", "s2"]);
+  assert.equal("hiddenFromTabs" in payload.sessions[1], false);
+  assert.equal("poppedOut" in payload.sessions[1], false);
+});
+
 test("buildSessionRestorePayload only stores allowlisted session fields", () => {
   const payload = buildSessionRestorePayload({
     sessions: [{
@@ -1028,4 +1045,73 @@ test("a moved pane tree (#4037) roundtrips through the restore snapshot", () => 
   assert.equal(restored.root.children[0].type === "split"
     ? collectSessionIds(restored.root.children[0]).join(",")
     : "", "s3,s1");
+});
+
+test("sessionRestore preserves vnc and rdp sessions with sanitized configs and companion flag", () => {
+  const payload = buildSessionRestorePayload({
+    sessions: [
+      {
+        ...session("rdp-1"),
+        protocol: "rdp",
+        port: 3389,
+        username: "Administrator",
+        rdpConfig: {
+          port: 3389,
+          domain: "CORP",
+          resolutionMode: "dynamic",
+          audioEnabled: true,
+          password: "must-be-stripped",
+        } as TerminalSession["rdpConfig"],
+      },
+      {
+        ...session("vnc-1"),
+        protocol: "vnc",
+        port: 5901,
+        username: "",
+        remoteDesktopCompanion: true,
+        vncConfig: {
+          enabled: true,
+          port: 5901,
+          scalingMode: "fit",
+          viewOnly: true,
+          password: "must-be-stripped",
+        } as TerminalSession["vncConfig"],
+      },
+    ],
+    workspaces: [],
+    tabOrder: ["rdp-1", "vnc-1"],
+    activeTabId: "rdp-1",
+    now: 500,
+  });
+
+  const roundtripped = sanitizeSessionRestorePayload(JSON.parse(JSON.stringify(payload)));
+  assert.equal(roundtripped.sessions.length, 2);
+  assert.equal(roundtripped.sessions[0].protocol, "rdp");
+  assert.deepEqual(roundtripped.sessions[0].rdpConfig, {
+    port: 3389,
+    domain: "CORP",
+    resolutionMode: "dynamic",
+    audioEnabled: true,
+  });
+  assert.equal("password" in (roundtripped.sessions[0].rdpConfig ?? {}), false);
+
+  assert.equal(roundtripped.sessions[1].protocol, "vnc");
+  assert.equal(roundtripped.sessions[1].username, "");
+  assert.equal(roundtripped.sessions[1].remoteDesktopCompanion, true);
+  assert.deepEqual(roundtripped.sessions[1].vncConfig, {
+    enabled: true,
+    port: 5901,
+    scalingMode: "fit",
+    viewOnly: true,
+  });
+  assert.equal("password" in (roundtripped.sessions[1].vncConfig ?? {}), false);
+
+  assert.equal(
+    shouldAttemptRestoreCwd({
+      enabled: true,
+      session: { ...roundtripped.sessions[0], lastCwd: "/home/admin" },
+      isNetworkDevice: false,
+    }),
+    false,
+  );
 });

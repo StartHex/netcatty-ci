@@ -3,6 +3,9 @@ import test from 'node:test';
 import { createTerminalDirectoryController } from './terminalDirectoryController';
 import { terminalCwdStore } from './terminalCwdStore';
 import type { TerminalDirectoryIO } from '../../infrastructure/services/terminalDirectory';
+import { directoryChangeCommand, COMPLETE_DIRECTORY_CAPABILITIES } from '../../domain/directoryPicker';
+
+import { gitSwitchCommand } from '../../domain/terminalGitHead';
 
 function setup(overrides: Partial<TerminalDirectoryIO> = {}) {
   let cwd = '/old'; let ready = true; let current = true;
@@ -17,6 +20,46 @@ function setup(overrides: Partial<TerminalDirectoryIO> = {}) {
   });
   return { controller, writes, published, busy: () => { ready = false; }, stale: () => { current = false; } };
 }
+
+test('capabilities prohibit writes even when a cwd can be displayed', async () => {
+  let writes = 0;
+  const controller = createTerminalDirectoryController({
+    sessionId: 'read-only', isCurrent: () => true, isReady: () => true, publish() {},
+    capabilities: { ...COMPLETE_DIRECTORY_CAPABILITIES, changeDirectory: false },
+    io: { cwd: async () => '/base', list: async () => ({ entries: [], home: null }),
+      realpath: async value => value, write() { writes++; } },
+  });
+  assert.equal(await controller.refresh(), '/base');
+  await assert.rejects(controller.change('/next', new AbortController().signal, () => {}), { code: 'unavailable' });
+  assert.equal(writes, 0);
+  controller.dispose();
+});
+
+test('Win32 adapters confirm actual native cwd and reject stale revisions or foreign namespace reports', async t => {
+  const id = 'win32-controller';
+  const writes: string[] = [];
+  let cwd = 'C:\\base';
+  terminalCwdStore.setCwd(id, cwd, 'backend-strict');
+  const controller = createTerminalDirectoryController({
+    sessionId: id, target: { authority: 'local:windows-generation', pathFlavor: 'win32' },
+    buildChangeCommand: path => directoryChangeCommand(path, 'powershell', 'win32'),
+    isCurrent: () => true, isReady: () => true,
+    io: { cwd: async () => cwd, list: async () => ({ entries: [], home: null }),
+      realpath: async value => value, write(data) { writes.push(data); cwd = "D:\\O'Brien"; } },
+    publish: value => terminalCwdStore.setCwd(id, value, 'backend-strict'),
+  });
+  t.after(() => controller.dispose());
+  assert.equal(await controller.refresh(), cwd);
+  const revision = terminalCwdStore.getSessionRevision(id);
+  terminalCwdStore.setCwd(id, 'C:\\other', 'backend-strict');
+  terminalCwdStore.setCwd(id, 'C:\\base', 'backend-strict');
+  await assert.rejects(controller.change("D:\\O'Brien", new AbortController().signal, () => {}, 'C:\\base', revision), { code: 'unavailable' });
+  await assert.rejects(controller.change('/foreign-posix', new AbortController().signal, () => {}), { code: 'unsupportedPath' });
+  assert.deepEqual(writes, []);
+  await controller.change("D:\\O'Brien", new AbortController().signal, () => {}, 'C:\\base');
+  assert.deepEqual(writes, ["Microsoft.PowerShell.Management\\Set-Location -LiteralPath 'D:\\O''Brien'\r"]);
+  assert.equal(terminalCwdStore.getCwd(id), "D:\\O'Brien");
+});
 
 test('navigation writes one quoted cd and waits for actual cwd before confirming', async () => {
   const ctx = setup(); const accepted: string[] = [];
@@ -167,7 +210,7 @@ for (const probe of ['fails', 'stalls'] as const) {
     t.after(() => controller.dispose());
     await controller.change('/next', new AbortController().signal, () => {});
     assert.deepEqual(writes, ["cd -- '/next'\r"]);
-    assert.equal(controller.hasConfirmedCwd(), true);
+    assert.equal(controller.getConfirmedCwd(), '/next');
   });
 }
 
@@ -228,3 +271,40 @@ for (const cancellation of ['abort', 'dispose'] as const) {
     await assert.rejects(controller.change('/next', abort.signal, () => {}), { code: 'unavailable' });
   });
 }
+
+test('local command submission rechecks cwd and prompt readiness before writing', async t => {
+  const sessionId = 'local-command';
+  const writes: string[] = [];
+  let ready = true;
+  let finishCwd!: (cwd: string) => void;
+  const controller = createTerminalDirectoryController({
+    sessionId, localPosixSessionId: 'local-pty', isCurrent: () => true, isReady: () => ready,
+    io: { cwd: () => new Promise(resolve => { finishCwd = resolve; }), list: async () => ({ entries: [], home: null }),
+      realpath: async value => value, write: data => { writes.push(data); } },
+    publish() {},
+  });
+  terminalCwdStore.setCwd(sessionId, '/repo', 'osc7');
+  t.after(() => { controller.dispose(); terminalCwdStore.setCwd(sessionId, null); });
+  const command = gitSwitchCommand("/repo", "topic/it's-$special");
+  assert.ok(command);
+  const send = (signal = new AbortController().signal) => controller.sendLocalCommand(command, '/repo', signal);
+
+  const moved = send();
+  finishCwd('/other');
+  await assert.rejects(moved, { code: 'unavailable' });
+  const busy = send();
+  ready = false;
+  finishCwd('/repo');
+  await assert.rejects(busy, { code: 'busy' });
+  ready = true;
+  const request = new AbortController();
+  const cancelled = send(request.signal);
+  request.abort();
+  finishCwd('/repo');
+  await assert.rejects(cancelled, { code: 'unavailable' });
+  assert.deepEqual(writes, []);
+  const sent = send();
+  finishCwd('/repo');
+  await sent;
+  assert.deepEqual(writes, [command + '\r']);
+});

@@ -109,13 +109,15 @@ export interface UseAIChatStreamingReturn {
 export interface SendToCattyContext {
   activeProvider: ProviderConfig | undefined;
   activeModelId: string;
-  scopeType: 'terminal' | 'workspace';
+  reasoningEffort?: string;
+  scopeType: 'terminal' | 'workspace' | 'global';
   scopeTargetId?: string;
   scopeLabel?: string;
   globalPermissionMode: AIPermissionMode;
   commandBlocklist?: string[];
   commandTimeout?: number;
   responseIdleTimeout?: number;
+  toolOutputMaxChars?: number;
   terminalSessions: TerminalSessionInfo[];
   webSearchConfig?: WebSearchConfig | null;
   getExecutorContext?: () => ExecutorContext;
@@ -124,6 +126,7 @@ export interface SendToCattyContext {
   selectedUserSkillSlugs?: string[];
   permissionMode?: AIPermissionMode;
   forceCompaction?: boolean;
+  pluginContext?: import('../../infrastructure/ai/pluginAiSidebarTypes').PluginAISidebarTurnContext | null;
 }
 
 export interface SendToExternalContext {
@@ -136,6 +139,7 @@ export interface SendToExternalContext {
   defaultTargetSession?: DefaultTargetSessionHint;
   providers: ProviderConfig[];
   selectedAgentModel?: string;
+  chooseGrokMode?: boolean;
   toolIntegrationMode: AIToolIntegrationMode;
   selectedUserSkillSlugs?: string[];
   permissionMode: AIPermissionMode;

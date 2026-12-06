@@ -11,11 +11,11 @@ type SessionProps = Parameters<typeof useTerminalDirectorySession>[0];
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-function installBridge(t: TestContext, getAppInfo?: NetcattyBridge['getAppInfo']) {
+function installBridge(t: TestContext, getAppInfo?: NetcattyBridge['getAppInfo'], discoverShells?: NetcattyBridge['discoverShells']) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
   let probes = 0; let lists = 0;
   Object.defineProperty(globalThis, 'window', { configurable: true, value: { netcatty: {
-    getAppInfo,
+    getAppInfo, discoverShells,
     getSessionPwd: async () => { probes++; return { success: true, cwd: '/actual' }; },
     listLocalDir: async () => { lists++; return []; },
   } } });
@@ -55,6 +55,19 @@ for (const wrapper of ['wsl-Ubuntu', 'git-bash', 'cygwin']) {
   });
 }
 
+test('a discovered Cygwin terminal registers its own POSIX directory controller', async t => {
+  installBridge(t, async () => ({ name: 'Netcatty', version: 'test', platform: 'win32' }), async () => [
+    { id: 'cygwin', name: 'Cygwin', command: 'C:/cygwin64/bin/bash.exe', args: ['--login', '-i'], icon: 'cygwin' },
+  ]);
+  const props = options('cygwin-tab');
+  props.host = { ...props.host, localShell: 'cygwin' };
+  function Harness() { useTerminalDirectorySession(props); return null; }
+  let root!: ReactTestRenderer;
+  await act(async () => { root = create(React.createElement(Harness)); });
+  t.after(async () => { await act(async () => { root.unmount(); }); });
+  assert.deepEqual(getTerminalDirectory(props.sessionId)?.target, { authority: 'cygwin:cygwin-tab', pathFlavor: 'posix' });
+});
+
 for (const platform of ['linux', 'darwin']) {
   test(`local POSIX directory controller registers on ${platform}`, async t => {
     installBridge(t, async () => ({ name: 'Netcatty', version: 'test', platform }));
@@ -66,6 +79,30 @@ for (const platform of ['linux', 'darwin']) {
     assert.ok(getTerminalDirectory(id));
   });
 }
+
+test('Windows native shells register independent Win32 controllers alongside a Bash session', async t => {
+  installBridge(t, async () => ({ name: 'Netcatty', version: 'test', platform: 'win32' }));
+  function NativeShells() {
+    useTerminalDirectorySession(options('native-powershell', 'local', 'powershell'));
+    useTerminalDirectorySession(options('native-cmd', 'local', 'cmd'));
+    return null;
+  }
+  function Harness({ showNative }: { showNative: boolean }) {
+    const props = options('first-bash');
+    props.host = { ...props.host, localShell: 'git-bash' };
+    useTerminalDirectorySession(props);
+    return showNative ? React.createElement(NativeShells) : null;
+  }
+  let root!: ReactTestRenderer;
+  await act(async () => { root = create(React.createElement(Harness, { showNative: false })); });
+  t.after(async () => { await act(async () => { root.unmount(); }); });
+  await act(async () => { root.update(React.createElement(Harness, { showNative: true })); });
+  assert.equal(getTerminalDirectory('first-bash'), null);
+  assert.equal(getTerminalDirectory('native-powershell')?.target.pathFlavor, 'win32');
+  assert.equal(getTerminalDirectory('native-powershell')?.target.authority, 'local:native-powershell');
+  assert.equal(getTerminalDirectory('native-cmd')?.target.pathFlavor, 'win32');
+  assert.equal(getTerminalDirectory('native-cmd')?.target.authority, 'local:native-cmd');
+});
 
 test('Windows SSH sessions do not inherit the local cwd platform limitation', async t => {
   let platformQueries = 0;

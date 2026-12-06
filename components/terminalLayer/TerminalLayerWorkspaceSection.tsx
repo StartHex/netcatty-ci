@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
+import React, { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { LayoutGrid, Plus } from 'lucide-react';
 import { Button } from '../ui/button';
 import { collectSessionIds } from '../../domain/workspace';
+import { isRemoteDesktopProtocol } from '../../domain/remoteDesktop';
 
 import {
   getSidePanelLiveSnapshot,
@@ -62,6 +63,7 @@ function TerminalLayerWorkspaceSectionInner({ ctx }: { ctx: WorkspaceContext }) 
     splitVerticalHandlersRef,
     resolveSessionAppearance,
     hostMap,
+    isVaultInitialized,
     keys,
     identities,
     snippets,
@@ -105,6 +107,8 @@ function TerminalLayerWorkspaceSectionInner({ ctx }: { ctx: WorkspaceContext }) 
     onSetWorkspaceFocusedSession,
     onRequestAddToWorkspace,
     onSplitSession,
+    onConnectRemoteDesktop,
+    onCopySessionToNewWindow,
     isBroadcastEnabled,
     isComposeSendToAll,
     onToggleComposeSendTarget,
@@ -143,10 +147,34 @@ function TerminalLayerWorkspaceSectionInner({ ctx }: { ctx: WorkspaceContext }) 
     && magnifiedPane.target.kind === 'terminal'
     ? magnifiedPane
     : null;
+  const activeMagnifiedSessionId = activeMagnifiedTerminal?.target.kind === 'terminal'
+    ? activeMagnifiedTerminal.target.sessionId
+    : null;
+  const terminalMagHintRef = useRef<{
+    tabId: string | null;
+    sessionId: string | null;
+    shouldShowHint: boolean;
+  }>({
+    tabId: activeTabId ?? null,
+    sessionId: activeMagnifiedSessionId,
+    shouldShowHint: false,
+  });
+  if (
+    terminalMagHintRef.current.tabId !== (activeTabId ?? null)
+    || terminalMagHintRef.current.sessionId !== activeMagnifiedSessionId
+  ) {
+    const sameTab = terminalMagHintRef.current.tabId === (activeTabId ?? null);
+    const entering = !!activeMagnifiedSessionId && terminalMagHintRef.current.sessionId !== activeMagnifiedSessionId;
+    terminalMagHintRef.current = {
+      tabId: activeTabId ?? null,
+      sessionId: activeMagnifiedSessionId,
+      shouldShowHint: sameTab && entering,
+    };
+  }
   const paneMagnificationShortcutLabel = getPaneMagnificationShortcutLabel(keyBindings, hotkeyScheme);
   const [showMagnificationHint, setShowMagnificationHint] = useState(false);
   useEffect(() => {
-    if (!activeMagnifiedTerminal) {
+    if (!activeMagnifiedTerminal || !terminalMagHintRef.current.shouldShowHint) {
       setShowMagnificationHint(false);
       return undefined;
     }
@@ -230,6 +258,7 @@ function TerminalLayerWorkspaceSectionInner({ ctx }: { ctx: WorkspaceContext }) 
           splitVerticalHandlersRef={splitVerticalHandlersRef}
           resolveSessionAppearance={resolveSessionAppearance}
           hostMap={hostMap}
+          isVaultInitialized={isVaultInitialized}
           keys={keys}
           identities={identities}
           snippets={snippets}
@@ -272,6 +301,8 @@ function TerminalLayerWorkspaceSectionInner({ ctx }: { ctx: WorkspaceContext }) 
           onCommandSubmitted={handleCommandSubmitted}
           onSetWorkspaceFocusedSession={onSetWorkspaceFocusedSession}
           onSplitSession={onSplitSession}
+          onConnectRemoteDesktop={onConnectRemoteDesktop}
+          onCopySessionToNewWindow={onCopySessionToNewWindow}
           isBroadcastEnabled={isBroadcastEnabled}
           isComposeSendToAll={isComposeSendToAll}
           isGlobalComposeSendToAll={isGlobalComposeSendToAll}
@@ -368,10 +399,12 @@ function TerminalLayerWorkspaceSectionInner({ ctx }: { ctx: WorkspaceContext }) 
         workspaceOuterRef.current,
       )}
 
-      {activeWorkspace && focusedSessionId && isComposeBarOpen && (
+      {activeWorkspace && focusedSessionId && isComposeBarOpen && !isRemoteDesktopProtocol(
+        sessions.find((s: { id: string; protocol?: string }) => s.id === focusedSessionId)?.protocol,
+      ) && (
         <TerminalComposeBar
           sessionId={focusedSessionId}
-          contextChipsEnabled={terminalSettings?.contextChipsEnabled !== false}
+          contextChipsEnabled={isTerminalLayerVisible && terminalSettings?.contextChipsEnabled !== false}
           onSend={handleComposeSend}
           onSnippetClick={(snippet) => void handleSnippetFromPanel(snippet)}
           snippets={snippets}

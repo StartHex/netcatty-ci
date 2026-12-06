@@ -5,17 +5,19 @@
  * into vault groups next to their SSH hosts (issue #3615).
  */
 import { Save, TerminalSquare, X } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useI18n } from '../application/i18n/I18nProvider';
 import { useDiscoveredShells } from '../lib/useDiscoveredShells';
 import { detectLocalOs } from '../lib/localShell';
 import type { Host } from '../domain/models';
 import { createLocalShellHost } from '../domain/localShellHost';
+import { resolveHostGroupForSave } from '../domain/hostGroupPathMutations';
 
 import { Button } from './ui/button';
 import { Combobox, ComboboxOption } from './ui/combobox';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
+import { Textarea } from './ui/textarea';
 import {
   AsidePanel,
   AsidePanelContent,
@@ -61,12 +63,14 @@ export const LocalShellHostDetailsPanel: React.FC<LocalShellHostDetailsPanelProp
   const [shell, setShell] = useState(initialData?.localShell ?? '');
   const [startDir, setStartDir] = useState(initialData?.localStartDir ?? '');
   const [elevated, setElevated] = useState(initialData?.localElevated === true);
+  const [startupCommand, setStartupCommand] = useState(initialData?.startupCommand ?? '');
   // On creation, initialize from defaultGroup so the field reflects what a
   // plain save would persist; clearing it then intentionally saves at the
   // vault root. Edits keep the host's own group (possibly empty).
   const [group, setGroup] = useState(
     initialData ? initialData.group ?? '' : defaultGroup ?? '',
   );
+  const originalGroupRef = useRef(initialData ? initialData.group ?? '' : undefined);
 
   const matchedShell = useMemo(
     () => discoveredShells.find((candidate) => candidate.id === shell),
@@ -129,12 +133,15 @@ export const LocalShellHostDetailsPanel: React.FC<LocalShellHostDetailsPanelProp
       shellIcon: shellMeta?.icon,
       startDir,
       elevated,
+      startupCommand,
       // Save the controlled value directly: '' means the user explicitly
       // cleared the group, which persists at the vault root.
       group: group,
       tags: initialData?.tags,
       notes: initialData?.notes,
     });
+    // Apply after the factory's outer trim to retain unchanged legacy paths exactly.
+    host.group = resolveHostGroupForSave(group, originalGroupRef.current, group !== originalGroupRef.current);
     // On edits, merge over the existing host so fields this form does not
     // expose (pinned, lastConnectedAt, order, ...) and the original
     // creation timestamp survive a save.
@@ -249,6 +256,24 @@ export const LocalShellHostDetailsPanel: React.FC<LocalShellHostDetailsPanelProp
             </span>
           </span>
         </label>
+
+        {/* Startup command */}
+        <div className="space-y-2">
+          <Label htmlFor="local-shell-startup-command">
+            {t('hostDetails.startupCommand')}
+          </Label>
+          <Textarea
+            id="local-shell-startup-command"
+            value={startupCommand}
+            onChange={(e) => setStartupCommand(e.target.value)}
+            placeholder={t('localShell.field.startupCommandPlaceholder')}
+            className="min-h-[80px] font-mono text-sm"
+            rows={3}
+          />
+          <p className="text-xs text-muted-foreground">
+            {t('localShell.field.startupCommandDesc')}
+          </p>
+        </div>
       </AsidePanelContent>
 
       <AsidePanelFooter>
