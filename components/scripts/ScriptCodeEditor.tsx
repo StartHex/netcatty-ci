@@ -1,6 +1,6 @@
 import Editor, { loader, type Monaco, type OnMount, useMonaco } from '@monaco-editor/react';
 import { Loader2 } from 'lucide-react';
-import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { useClipboardBackend } from '@/application/state/useClipboardBackend';
 import {
   buildMonacoPasteEdits,
@@ -140,10 +140,7 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const actionBindingRef = useRef<{ dispose: () => void } | null>(null);
   const completionDisposableRef = useRef<{ dispose: () => void } | null>(null);
-  const layoutDisposableRef = useRef<{ dispose: () => void } | null>(null);
   const decorationIdsRef = useRef<string[]>([]);
-  /** X offset where Monaco renders text (gutter width + padding). */
-  const [contentLeft, setContentLeft] = useState<number | null>(null);
   const onSubmitShortcutRef = useRef(onSubmitShortcut);
   onSubmitShortcutRef.current = onSubmitShortcut;
   const sqlCompletionRef = useRef(sqlCompletion);
@@ -209,8 +206,6 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
     actionBindingRef.current = null;
     completionDisposableRef.current?.dispose();
     completionDisposableRef.current = null;
-    layoutDisposableRef.current?.dispose();
-    layoutDisposableRef.current = null;
     editorRef.current = null;
   }, []);
 
@@ -306,16 +301,7 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
     });
     actionBindingRef.current = binding;
 
-    // Track the content origin so the placeholder sits exactly where text starts,
-    // whatever the line-number gutter width turns out to be.
-    const syncContentLeft = () => setContentLeft(editor.getLayoutInfo().contentLeft);
-    syncContentLeft();
-    layoutDisposableRef.current?.dispose();
-    layoutDisposableRef.current = editor.onDidLayoutChange(syncContentLeft);
-    requestAnimationFrame(() => {
-      editor.layout();
-      syncContentLeft();
-    });
+    requestAnimationFrame(() => editor.layout());
     if (autoFocus) editor.focus();
   }, [autoFocus, language]);
 
@@ -340,8 +326,10 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
     padding: { top: 8, bottom: 8 },
     bracketPairColorization: { enabled: true },
     ariaLabel,
+    // Monaco aligns the hint with the first column as the gutter changes.
+    placeholder,
     tabFocusMode,
-  }), [ariaLabel, minimap, tabFocusMode]);
+  }), [ariaLabel, minimap, placeholder, tabFocusMode]);
 
   return (
     <div className={fill ? 'h-full min-h-0 relative' : 'relative'} style={fill ? undefined : { height }}>
@@ -360,15 +348,6 @@ export const ScriptCodeEditor = React.forwardRef<ScriptCodeEditorHandle, ScriptC
         )}
         options={editorOptions}
       />
-      {placeholder && !value ? (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute z-10 font-mono text-[13px] leading-[19px] text-muted-foreground"
-          style={{ left: contentLeft ?? 52, top: 8 }}
-        >
-          {placeholder}
-        </span>
-      ) : null}
     </div>
   );
 });

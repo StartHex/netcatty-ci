@@ -181,6 +181,18 @@ function createCapabilityRpcDispatcher(deps) {
       return { ok: false, error: permission.error };
     }
 
+    const isScriptRunControl =
+      capability.id === "vault.scripts.run.stop"
+      || capability.id === "vault.scripts.run.pause"
+      || capability.id === "vault.scripts.run.resume";
+
+    if (isScriptRunControl && typeof deps.validateScriptRunScope === "function") {
+      const scopeErr = await deps.validateScriptRunScope(params, vaultService);
+      if (scopeErr) {
+        return { ok: false, error: scopeErr };
+      }
+    }
+
     if (permission.requiresApproval && !deps.hasSessionApproval?.(approvalContext.externalSocket)) {
       const { chatSessionId, ...toolArgs } = params || {};
       const toolName = getMcpToolNameForRpcMethod(rpcMethod, surface)
@@ -192,6 +204,12 @@ function createCapabilityRpcDispatcher(deps) {
       });
       if (!approved) {
         return { ok: false, error: USER_DENIED_MESSAGE };
+      }
+      if (isScriptRunControl && typeof deps.validateScriptRunScope === "function") {
+        const recheckErr = await deps.validateScriptRunScope(params, vaultService);
+        if (recheckErr) {
+          return { ok: false, error: recheckErr };
+        }
       }
     }
 
@@ -215,6 +233,9 @@ function createCapabilityRpcDispatcher(deps) {
       ? { ...params, __viaMcp: surface === CAPABILITY_SURFACES.PUBLIC }
       : params;
     const result = await handler(handlerParams, approvalContext);
+    if (capability.id === "vault.scripts.runs.list" && typeof deps.filterScriptRunsByScope === "function") {
+      return deps.filterScriptRunsByScope(result, params);
+    }
     if (capability.id === "vault.host.open" && result?.ok !== false && result?.sessionId) {
       const bound = await deps.onHostOpened?.(params?.chatSessionId, result.sessionId, hostOpenGeneration, result);
       if (bound === false) {

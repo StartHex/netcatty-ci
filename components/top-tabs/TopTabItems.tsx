@@ -256,6 +256,7 @@ export const formatSessionTopTabLabel = (
   session: Pick<
     TerminalSession,
     | 'customName'
+    | 'externalMcpOwned'
     | 'hostLabel'
     | 'promptHostname'
     | 'promptHostnameFromJumpServer'
